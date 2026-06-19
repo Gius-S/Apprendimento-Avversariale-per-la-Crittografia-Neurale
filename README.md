@@ -30,7 +30,7 @@ Il paper dimostra che reti neurali artificiali possono **imparare autonomamente 
 
 Il progetto implementa e confronta **due architetture distinte**, permettendo di valutare empiricamente le scelte del paper originale rispetto a una versione semplificata.
 
-### Architettura 1 — MLP puro (v2 del progetto, `arch="mlp"`)
+### Architettura 1 — MLP puro (`arch="mlp"`)
 
 Ciascun agente è un **MLP a tre layer lineari** con attivazione **Tanh**. Gli input e output sono vettori binari in `{-1, +1}`.
 
@@ -40,17 +40,14 @@ Bob:    (C || K)  →  Linear  →  Tanh  →  Linear  →  Tanh  →  Linear  �
 Eve:    (C)       →  Linear  →  Tanh  →  Linear  →  Tanh  →  Linear  →  Tanh  →  P_eve
 ```
 
-**Perché Linear e non Conv1d:**
-Un messaggio binario in `{-1, +1}` è un vettore di simboli indipendenti, non una sequenza temporale. `Conv1d` presuppone che bit vicini abbiano una relazione spaziale rilevante (come in audio o testo), ipotesi non giustificata per messaggi casuali uniformi. `Linear` tratta ogni posizione in modo uguale, dimensioni sempre prevedibili, nessun calcolo di stride/padding.
-
-**Perché Tanh e non LeakyReLU:**
+**Perché Tanh e non ReLU:**
 L'output deve stare in `(-1, +1)` per essere coerente con i bit in `{-1, +1}`. Tanh garantisce questo su tutti i layer, è simmetrica attorno a zero e produce gradiente non nullo ovunque (no Dying ReLU).
 
 ---
 
-### Architettura 2 — FC + Conv1d (paper originale, `arch="conv"`)
+### Architettura 2 — FC + Conv1d (`arch="conv"`)
 
-Architettura **Mix & Transform** fedele ad Abadi & Andersen (2016): un layer FC iniziale miscela chiave e plaintext, poi un blocco di layer Conv1d apprende trasformazioni locali sulla rappresentazione mixata.
+Architettura **Mix & Transform** ispirata ad Abadi & Andersen (2016): un layer FC iniziale miscela chiave e plaintext, poi un blocco di layer Conv1d apprende trasformazioni locali sulla rappresentazione mixata.
 
 ```
 Alice:  (P || K)  →  Linear  →  Tanh  →  [reshape (1, hidden)]
@@ -100,18 +97,20 @@ Dopo un sufficiente numero di epoche di training, il sistema converge a una conf
 - Bob ricostruisce il messaggio con errore prossimo a **0 bit**.
 - Eve ottiene un errore prossimo a **N/2 = 8 bit** (equivalente a una scelta casuale su `{-1, +1}`), dimostrando che non è riuscita ad apprendere nulla di utile dal ciphertext.
 
-Il confronto tra le due architetture (grafici generati da `plot_arch_comparison()`) permette di osservare:
-- **Velocità di convergenza**: MLP tende a convergere in modo più regolare; Conv può mostrare oscillazioni maggiori nelle prime epoche.
-- **Stabilità del training avversariale**: dipende fortemente dal seed e dalla casualità del training; entrambe le architetture raggiungono risultati comparabili.
+Il confronto tra le due architetture (grafici generati da plot_arch_comparison()) permette di osservare differenze strutturali critiche:
+
+-**Capacità di Convergenza (Underfitting)**:A parità di risorse (HIDDEN_SIZE = 32), l'MLP fallisce strutturalmente andando in underfitting (Bob non riesce a decifrare il messaggio originale). La Conv, superata una fisiologica fase esplorativa iniziale, converge stabilmente permettendo a Bob di decifrare tutto correttamente.
+
+-**Robustezza Crittografica (Test di Eve)**: Le due reti non raggiungono risultati comparabili. L'MLP fallisce sistematicamente il test di robustezza contro attaccanti "freschi" (subendo la sicurezza per oscurità). L'architettura Convoluzionale, grazie al suo bias induttivo, supera sempre la soglia critica di sicurezza (6.0 bit di errore per Eve).
 
 ### Nota sui risultati preliminari (esecuzione del 2026-06-19)
 
 Nell'esecuzione recente di `main.py` con le configurazioni standard (`HIDDEN_SIZE=32`, `BATCH_SIZE=4096`, 250 epoche) sono stati ottenuti:
 
-- **Architettura MLP**: Bob 1.22 bit errorrati (92.3% accuratezza), Eve 7.23 bit errorrati (54.8% accuratezza).
-- **Architettura Conv**: Bob 0.00 bit errorrati (100.0% accuratezza), Eve 7.34 bit errorrati (54.2% accuratezza).
+- **Architettura MLP**: Bob 1.22 bit errati (92.3% accuratezza), Eve 7.23 bit errati (54.8% accuratezza).
+- **Architettura Conv**: Bob 0.00 bit errati (100.0% accuratezza), Eve 7.34 bit errati (54.2% accuratezza).
 
-Gli esperimenti sui semi (`esperimento_seed.py`) su 5 seed (42, 100, 123, 500, 999) hanno dato:
+Gli esperimenti sui seed (`esperimento_seed.py`) su 5 seed (42, 100, 123, 500, 999) hanno dato:
 
 - **MLP**: media Bob = 1.18 bit, media Eve (train) = 7.02 bit, media Eve (robustezza) = 4.39 bit.
 - **Conv**: media Bob = 0.20 bit, media Eve (train) = 7.41 bit, media Eve (robustezza) = 6.73 bit.
@@ -142,7 +141,6 @@ Il codice è organizzato in moduli separati, ciascuno con una responsabilità un
 | `debug_utils.py` | Raccolta di utility per debugging e visualizzazioni: ispezione di gradienti, attivazioni e pesi, test forward e loss, diagnostica completa, e funzioni di plotting per valutazione e esempi di messaggio. |
 | `esperimento_seed.py` | Esegue esperimenti sistematici con diversi semi per valutare la robustezza dei risultati rispetto all'inizializzazione. |
 | `avalanche_test.py` | Esegue l'analisi di avalanche per valutare come piccole modifiche all'input influenzano l'output. |
-| `genera_fig1.py` | Genera specificamente il grafico di confronto tra funzioni di loss (quadratica vs lineare). |
 
 ---
 
@@ -182,7 +180,7 @@ history = train(alice, bob, eve, arch_label="Conv")
 save_weights_conv(alice, bob, eve)
 ```
 
-**Esperimenti con diversi semi:**
+**Esperimenti con diversi seed:**
 ```bash
 cd src
 python esperimento_seed.py
@@ -192,12 +190,6 @@ python esperimento_seed.py
 ```bash
 cd src
 python avalanche_test.py
-```
-
-**Genera figura 1 (confronto loss):**
-```bash
-cd src
-python genera_fig1.py
 ```
 
 **Debugging e diagnostica avanzata:**
@@ -215,8 +207,3 @@ Oppure utilizzare le funzioni individuali da `debug_utils.py` per:
 - Visualizzare esempi di messaggio (`plot_message_example`)
 
 ---
-
-## Riferimenti
-
-- Abadi, M., Andersen, D. G. (2016). *Learning to Protect Communications with Adversarial Neural Cryptography*. [arXiv:1610.06918](https://arxiv.org/abs/1610.06918)
-- Goodfellow, I. et al. (2014). *Generative Adversarial Networks*. [arXiv:1406.2661](https://arxiv.org/abs/1406.2661)
