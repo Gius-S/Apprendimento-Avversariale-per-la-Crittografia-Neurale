@@ -104,3 +104,4 @@
   # iCloud Drive
   *.icloud
 
+.DS_Store
