@@ -50,10 +50,10 @@ L'output deve stare in `(-1, +1)` per essere coerente con i bit in `{-1, +1}`. T
 Architettura **Mix & Transform** ispirata ad Abadi & Andersen (2016): un layer FC iniziale miscela chiave e plaintext, poi un blocco di layer Conv1d apprende trasformazioni locali sulla rappresentazione mixata.
 
 ```
-Alice:  (P || K)  →  Linear  →  Tanh  →  [reshape (1, hidden)]
-                  →  Conv1d(1→2, k=4, s=1)  →  Tanh
-                  →  Conv1d(2→4, k=2, s=2)  →  Tanh
-                  →  Conv1d(4→4, k=1, s=1)  →  Tanh
+Alice:  (P || K)  →  Linear  →  Sigmoid  →  [reshape (1, hidden)]
+                 →  Conv1d(1,  2, k=4, s=1, p=2)   →  Sigmoid
+                 →  Conv1d(2,  4, k=2, s=2, p=0)   →  Sigmoid
+                 →  Conv1d(4,  4, k=1, s=1, p=0)   →  Sigmoid
                   →  flatten  →  Linear  →  Tanh  →  C
 Bob:    identico ad Alice con input (C || K)
 Eve:    identico con input C (senza chiave, FC iniziale N×2N)
